@@ -29,7 +29,7 @@ jobs:
           MARIADB_MYSQL_LOCALHOST_USER: 1
           MARIADB_PASSWORD: dbtest
           MARIADB_USER: dbtest
-        image: mariadb:13@sha256:54f493ea0d60b621a5bff84e5b20100f8b86b6efa6b79158e04756c5194a5e4d
+        image: mariadb:13@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
         options: >-
           --tmpfs /var/lib/mysql:rw,size=1g
           --health-cmd="healthcheck.sh --su-mysql --connect --innodb_initialized"
@@ -86,7 +86,7 @@ jobs:
           MYSQL_PASSWORD: dbtest
           MYSQL_ROOT_PASSWORD: root
           MYSQL_USER: dbtest
-        image: mysql:lts@sha256:1954314de304d70fe85c67204d4676891ffa11dcd7caedaf5e9bc50b5f6be446
+        image: mysql:lts@sha256:c0e3e9c7d43368caad50001aceebf50270e991137143485861d0facefc5ade75
         options: >-
           --tmpfs /var/lib/mysql:rw,size=1g
           --health-cmd="mysqladmin ping"
@@ -142,7 +142,7 @@ jobs:
           POSTGRES_DB: dbtest
           POSTGRES_PASSWORD: dbtest
           POSTGRES_USER: dbtest
-        image: postgres:18@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
         options: >-
           --tmpfs /var/lib/postgresql/18/docker:rw,size=1g
           --health-cmd pg_isready
