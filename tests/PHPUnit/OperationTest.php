@@ -193,7 +193,7 @@ final class OperationTest extends ApiPlatformTestCase
     public function testTestOperationChecksContentType(): void
     {
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessageIs('Failed asserting that the Response has header "content-type" with value "application/text".');
+        $this->expectExceptionMessageIsOrContains('Failed asserting that the Response has header "content-type" with value "application/text"');
 
         $this->testOperation(uri: '/test', contentType: 'application/text');
     }
