@@ -126,6 +126,11 @@ final class ArrayUtilTest extends TestCase
         yield [[new DatePoint('2026-01-01 10:00:00'), new DatePoint('2026-01-01 10:00:01')]];
         yield [[['a'], ['b']]];
         yield [[[1 => 'a'], [2 => 'a']]];
+        yield [['a', 1, '1']];
+        yield [['000001', '0000001']];
+        yield [['1e3', '1000']];
+        yield [[['1e3'], ['1000']]];
+        yield [[null, false, 0, '']];
     }
 
     /**
@@ -138,8 +143,9 @@ final class ArrayUtilTest extends TestCase
         yield [[1, 'a', 1]];
         yield [[['a'], ['a']]];
         yield [[$dt, 'a', $dt]];
-        // @todo ambiguous, with strict types this should *not* be detected as duplicates but
-        //       SORT_REGULAR reports it
-        yield [['a', 1, '1']];
+        yield [[new DatePoint('2026-01-01 10:00:00'), new DatePoint('2026-01-01 10:00:00')]];
+        yield [[['a' => 1, 'b' => $dt], ['b' => clone $dt, 'a' => 1]]];
+        yield [['1e3', '1000', '1e3']];
+        yield [[null, null]];
     }
 }

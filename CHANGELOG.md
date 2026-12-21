@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Fixed
+* `ArrayUtil::hasDuplicates()` compares scalars strictly, so strings like `"1e3"` and `"1000"`, and
+  also `1` and `"1"`, don't count as duplicates
 * The cron commands and `ApiPlatformTestCase` use the
   `Symfony\Contracts\EventDispatcher\EventDispatcherInterface` service alias, Symfony 8.2 deprecates
   the alias of the `Symfony\Component` interface

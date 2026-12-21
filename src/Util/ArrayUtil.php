@@ -55,11 +55,50 @@ class ArrayUtil
     }
 
     /**
+     * Compares scalars strictly, so 1 and "1" are no duplicates. Objects are duplicates when they are
+     * equal, arrays when they have the same keys with duplicate values.
+     *
      * @param array<mixed> $array
      */
     public static function hasDuplicates(array $array): bool
     {
-        // SORT_REGULAR allows to compare object/arrays
-        return \count($array) !== \count(array_unique($array, \SORT_REGULAR));
+        $compounds = [];
+        $scalars = [];
+
+        foreach ($array as $value) {
+            if (!\is_array($value) && !\is_object($value)) {
+                if (\in_array($value, $scalars, true)) {
+                    return true;
+                }
+
+                $scalars[] = $value;
+                continue;
+            }
+
+            if (array_any($compounds, static fn (mixed $seen): bool => self::isDuplicate($seen, $value))) {
+                return true;
+            }
+
+            $compounds[] = $value;
+        }
+
+        return false;
+    }
+
+    private static function isDuplicate(mixed $a, mixed $b): bool
+    {
+        if (\is_object($a) && \is_object($b)) {
+            return $a == $b;
+        }
+
+        if (!\is_array($a) || !\is_array($b)) {
+            return $a === $b;
+        }
+
+        return \count($a) === \count($b) && array_all(
+            $a,
+            static fn (mixed $value, int|string $key): bool => \array_key_exists($key, $b)
+                && self::isDuplicate($value, $b[$key])
+        );
     }
 }

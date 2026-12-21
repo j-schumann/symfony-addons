@@ -1014,6 +1014,3 @@ specification of `method_argument_space` and `array_indentation` (or rulesets co
   dropped, DBAL 5 maps jsonb columns to the jsonb type itself
 * `testOperation()`: a parameter for finding the user by another field than `email`, e.g.
   `user: ['username' => 'alice']`, with `email` deprecated
-* `ArrayUtil::hasDuplicates()`: `SORT_REGULAR` compares numeric strings as numbers, so distinct
-  strings like `"000001"` and `"0000001"` or `"1e3"` and `"1000"` count as duplicates. Compare
-  strings strictly, e.g. with `SORT_STRING` for scalar-only arrays
