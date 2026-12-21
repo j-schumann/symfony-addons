@@ -2,21 +2,21 @@ services:
   vrok.symfony_addons.cron_daily_command:
     class: Vrok\SymfonyAddons\Command\CronDailyCommand
     arguments:
-      - '@Symfony\Component\EventDispatcher\EventDispatcherInterface'
+      - '@Symfony\Contracts\EventDispatcher\EventDispatcherInterface'
       - '@Psr\Log\LoggerInterface'
     tags:
       - { name: 'console.command', command: 'cron:daily' }
   vrok.symfony_addons.cron_hourly_command:
     class: Vrok\SymfonyAddons\Command\CronHourlyCommand
     arguments:
-      - '@Symfony\Component\EventDispatcher\EventDispatcherInterface'
+      - '@Symfony\Contracts\EventDispatcher\EventDispatcherInterface'
       - '@Psr\Log\LoggerInterface'
     tags:
       - { name: 'console.command', command: 'cron:hourly' }
   vrok.symfony_addons.cron_monthly_command:
     class: Vrok\SymfonyAddons\Command\CronMonthlyCommand
     arguments:
-      - '@Symfony\Component\EventDispatcher\EventDispatcherInterface'
+      - '@Symfony\Contracts\EventDispatcher\EventDispatcherInterface'
       - '@Psr\Log\LoggerInterface'
     tags:
       - { name: 'console.command', command: 'cron:monthly' }

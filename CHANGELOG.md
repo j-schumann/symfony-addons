@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+* The cron commands and `ApiPlatformTestCase` use the
+  `Symfony\Contracts\EventDispatcher\EventDispatcherInterface` service alias, Symfony 8.2 deprecates
+  the alias of the `Symfony\Component` interface
+
 ## [4.1.0] - 2026-10-17
 
 ### Added
