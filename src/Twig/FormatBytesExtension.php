@@ -20,7 +20,20 @@ class FormatBytesExtension
 
         $bytes /= 1024 ** $pow;
 
-        // @todo format_number to respect locale
-        return round($bytes, $precision).' '.$units[$pow];
+        return self::formatNumber(round($bytes, $precision), $precision).' '.$units[$pow];
+    }
+
+    private static function formatNumber(float $number, int $precision): string
+    {
+        // symfony/polyfill-intl-icu also provides a NumberFormatter, but it supports only "en"
+        if (!\extension_loaded('intl')) {
+            return (string) $number;
+        }
+
+        $formatter = new \NumberFormatter(\Locale::getDefault(), \NumberFormatter::DECIMAL);
+        $formatter->setAttribute(\NumberFormatter::GROUPING_USED, 0);
+        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, max($precision, 0));
+
+        return (string) $formatter->format($number);
     }
 }

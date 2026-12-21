@@ -882,6 +882,10 @@ In your Twig template:
 
 Outputs: 9.34 MiB
 
+With ext-intl installed, the number is formatted for the current locale (`\Locale::getDefault()`,
+which Symfony sets to the locale of the request), e.g. `9,34 MiB` for `de`. Without ext-intl the
+decimal separator is always a point. The unit names are the same for all locales.
+
 ## Experimental / Additional Features
 ### NamedArgumentsFromArrayRector
 This Rector allows migrating function calls that previously used an array of options (like
