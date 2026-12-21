@@ -886,6 +886,10 @@ With ext-intl installed, the number is formatted for the current locale (`\Local
 which Symfony sets to the locale of the request), e.g. `9,34 MiB` for `de`. Without ext-intl the
 decimal separator is always a point. The unit names are the same for all locales.
 
+If the `IntlExtension` of `twig/intl-extra` is registered too, its number formatter prototype applies
+as for `format_number`, including the locale of the prototype. The number is still rounded to the
+given precision and has no thousands separator.
+
 ## Experimental / Additional Features
 ### NamedArgumentsFromArrayRector
 This Rector allows migrating function calls that previously used an array of options (like
@@ -1009,6 +1013,8 @@ specification of `method_argument_space` and `array_indentation` (or rulesets co
   does not require it itself
 * _symfony/string_ is required for API Platform's inflector
 * _symfony/twig-bundle_ is required for tests of the FormatBytesExtension
+* _twig/intl-extra_ is required for tests of the FormatBytesExtension with a number formatter
+  prototype
 * _symfony/workflow_ is required for tests of the WorkflowHelper and PropertyMarkingStore
 * _monolog/monolog_ must be at least v3 for `Monolog\Level`
 * _api-platform/core_ and _vrok/doctrine-addons_ are required for testing the ApiPlatform filters

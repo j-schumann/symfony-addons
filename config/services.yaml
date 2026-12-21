@@ -33,4 +33,5 @@ services:
 
   # registers the #[AsTwigFilter] methods with the TwigBundle
   Vrok\SymfonyAddons\Twig\FormatBytesExtension:
+    arguments: ['@?twig']
     autoconfigure: true

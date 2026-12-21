@@ -5,6 +5,8 @@ namespace Vrok\SymfonyAddons\Tests\Twig;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Twig\Environment;
+use Twig\Extra\Intl\IntlExtension;
+use Twig\Loader\ArrayLoader;
 use Vrok\SymfonyAddons\Twig\FormatBytesExtension;
 
 final class FormatBytesExtensionTest extends KernelTestCase
@@ -83,6 +85,39 @@ final class FormatBytesExtensionTest extends KernelTestCase
         self::assertSame('10 KiB', $ext->formatBytes(10000, 0));
         self::assertSame('9,8 KiB', $ext->formatBytes(10000, 1));
         self::assertSame('9,7656 KiB', $ext->formatBytes(10000, 4));
+    }
+
+    #[RequiresPhpExtension('intl')]
+    public function testFormatBytesWithIntlExtension(): void
+    {
+        \Locale::setDefault('de');
+        $twig = new Environment(new ArrayLoader());
+        $twig->addExtension(new IntlExtension());
+        $ext = new FormatBytesExtension($twig);
+
+        self::assertSame('9,77 KiB', $ext->formatBytes(10000));
+        self::assertSame('1 KiB', $ext->formatBytes(1024));
+        self::assertSame('1023 B', $ext->formatBytes(1023));
+        self::assertSame('9,7656 KiB', $ext->formatBytes(10000, 4));
+
+        \Locale::setDefault('en');
+        self::assertSame('9.77 KiB', $ext->formatBytes(10000));
+    }
+
+    #[RequiresPhpExtension('intl')]
+    public function testFilterUsesNumberFormatterPrototype(): void
+    {
+        $prototype = new \NumberFormatter('en', \NumberFormatter::DECIMAL);
+        $prototype->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 2);
+
+        /** @var Environment $twig */
+        $twig = self::getContainer()->get('twig');
+        $twig->addExtension(new IntlExtension(null, $prototype));
+
+        self::assertSame(
+            '1.00 KiB, 1023.00 B',
+            $twig->createTemplate('{{ 1024|formatBytes }}, {{ 1023|formatBytes }}')->render()
+        );
     }
 
     public function testFilterIsRegistered(): void

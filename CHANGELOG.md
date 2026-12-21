@@ -7,7 +7,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 * The Twig filter `formatBytes` formats the number for the current locale when ext-intl is
-  available, e.g. `9,77 KiB` instead of `9.77 KiB` for `de`
+  available, e.g. `9,77 KiB` instead of `9.77 KiB` for `de`. If the `IntlExtension` of
+  `twig/intl-extra` is registered, its number formatter prototype applies
 
 ### Fixed
 * `ArrayUtil::hasDuplicates()` compares scalars strictly, so strings like `"1e3"` and `"1000"`, and
