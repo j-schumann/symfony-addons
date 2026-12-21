@@ -3,15 +3,10 @@
 # Benchmarks the database refresh that RefreshDatabaseTrait performs on each bootKernel(), for every
 # supported database platform (rows) and every supported cleanup method (columns).
 #
-# Locally, run it inside the php container of .dev-symfony/docker-compose.yml:
+# Locally, run it inside the php container of .dev-symfony/docker-compose.yml, that setup has the
+# databases on tmpfs:
 #
 # docker compose -f .dev-symfony/docker-compose.yml up -d
-# docker exec -w /var/www/html php-symfony bin/benchmark.sh
-#
-# For the tmpfs comparison, start the containers with the override as well:
-#
-# docker compose -f .dev-symfony/docker-compose.yml \
-#                  -f .dev-symfony/docker-compose.tmpfs.yml up -d
 # docker exec -e BENCH_STORAGE=tmpfs -w /var/www/html php-symfony bin/benchmark.sh
 #
 # In CI the workflow provides the services and sets the DATABASE_URL_* variables.
