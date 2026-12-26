@@ -32,9 +32,16 @@ use Symfony\Component\HttpKernel\KernelInterface;
  * in phpunit.xml.dist).
  *
  * "purge" will update the DB schema once and afterward only purges all tables and resets the
- * identities. On SQLServer the tables are always emptied with DELETE, as TRUNCATE does not work there
- * with foreign keys; on MySQL/MariaDB DELETE is only the default and DB_PURGE_MODE switches back to
- * TRUNCATE.
+ * identities. The ENV DB_PURGE_MODE ("delete" or "truncate") selects how the tables are emptied on
+ * MySQL/MariaDB, where DELETE is the default, and on PostgreSQL, where TRUNCATE is the default. It
+ * has no effect on SQLite and SQLServer, which always use DELETE: SQLite has no TRUNCATE, on
+ * SQLServer it does not work with foreign keys.
+ *
+ * DELETE on PostgreSQL sets session_replication_role for the purge, to disable the foreign key
+ * checks. This requires a superuser, like the default user of the official Docker image, or, since
+ * PostgreSQL 15, "GRANT SET ON PARAMETER session_replication_role TO <user>". Without it the purge
+ * fails with "permission denied to set parameter". It also disables triggers and ON DELETE actions,
+ * so rows in tables that are not mapped in Doctrine are kept, as on MySQL/MariaDB.
  *
  * "dropSchema" will drop all tables (and indices) and recreate them before each test, use this when
  * a test requires a genuinely fresh schema.
@@ -128,7 +135,7 @@ trait RefreshDatabaseTrait
                 $connection = $executor->getObjectManager()->getConnection();
                 $platform = $connection->getDatabasePlatform();
                 $isMysql = $platform instanceof AbstractMySQLPlatform;
-                $purgeMode = $_ENV['DB_PURGE_MODE'] ?? 'delete';
+                $purgeMode = $_ENV['DB_PURGE_MODE'] ?? ($isMysql ? 'delete' : 'truncate');
                 if (!\is_string($purgeMode) || !\in_array($purgeMode, self::PURGE_MODES, true)) {
                     $given = \is_string($purgeMode) ? $purgeMode : get_debug_type($purgeMode);
                     $allowed = implode(', ', self::PURGE_MODES);
@@ -146,14 +153,28 @@ trait RefreshDatabaseTrait
                 // either. On MySQL/MariaDB it is a preference: TRUNCATE is a DDL operation, InnoDB
                 // drops and recreates the tablespace file for each table and each test, which is
                 // usually more expensive than emptying the tables with DELETE, so DELETE is the
-                // default and DB_PURGE_MODE=truncate opts out of it. Either way, DELETE keeps the
-                // auto-increment counters, so they have to be reset afterward.
+                // default and DB_PURGE_MODE=truncate opts out of it. PostgreSQL also creates new
+                // files for each truncated table and its indexes, and removes the old ones only at
+                // the next checkpoint, so they pile up in a large test suite. DELETE avoids that,
+                // but needs the privilege to disable the foreign key checks, so it has to be
+                // enabled with DB_PURGE_MODE=delete. DELETE always keeps the identity counters, so
+                // they have to be reset afterward.
                 $purgeWithDelete = $platform instanceof SQLServerPlatform
-                    || ($isMysql && 'truncate' !== $purgeMode);
+                    || (
+                        'delete' === $purgeMode
+                        && ($isMysql || $platform instanceof PostgreSQLPlatform)
+                    );
                 if ($purgeWithDelete) {
                     $purger = $executor->getPurger();
                     \assert($purger instanceof ORMPurger);
                     $purger->setPurgeMode(ORMPurger::PURGE_MODE_DELETE);
+                }
+
+                // PostgreSQL implements the foreign key checks as triggers, which do not fire for
+                // a replica. TRUNCATE ... CASCADE does not need this.
+                $isPostgresDelete = $purgeWithDelete && $platform instanceof PostgreSQLPlatform;
+                if ($isPostgresDelete) {
+                    $connection->executeStatement('SET session_replication_role = replica');
                 }
 
                 // Purge even when no fixtures are defined, e.g., for tests that require an empty
@@ -181,6 +202,9 @@ trait RefreshDatabaseTrait
                 // for tests that assert that a foreign key violation occurs.
                 if ($isMysql) {
                     $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+                }
+                if ($isPostgresDelete) {
+                    $connection->executeStatement('SET session_replication_role = DEFAULT');
                 }
 
                 break;

@@ -4,14 +4,20 @@ namespace Vrok\SymfonyAddons\Tests\PHPUnit;
 
 use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Vrok\SymfonyAddons\PHPUnit\RefreshDatabaseTrait;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Child;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\AssignedIdEntity;
+use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CircularEntityA;
+use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CircularEntityB;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CompositeKeyEntity;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\JoinedChildA;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\JoinedChildB;
@@ -143,6 +149,8 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
 
         $expected = [
             'Child',
+            'CircularEntityA',
+            'CircularEntityB',
             'JoinedRoot',
             'SelfReferencingEntity',
             'SingleTableRoot',
@@ -215,7 +223,56 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
     }
 
     /**
-     * The same with the purge falling back to TRUNCATE: on MySQL/MariaDB the identities are then
+     * PostgreSQL assigns a new file to a truncated table, so an unchanged one proves that the rows
+     * were deleted.
+     */
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', 'delete')]
+    public function testPurgeWithDeleteKeepsTableFilesOnPostgreSQL(): void
+    {
+        self::bootKernel();
+
+        $em = self::getContainer()->get('doctrine')->getManager();
+        if (!$em->getConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            self::markTestSkipped('Only PostgreSQL assigns new table files on TRUNCATE');
+        }
+
+        $firstIds = $this->generatedIds($this->createOneOfEach($em));
+        $files = $this->tableFiles($em);
+
+        self::bootKernel();
+        $em = self::getContainer()->get('doctrine')->getManager();
+
+        self::assertSame($files, $this->tableFiles($em));
+        foreach ($this->countableClasses() as $class) {
+            self::assertSame(0, $em->getRepository($class)->count(), $class);
+        }
+
+        self::assertSame($firstIds, $this->generatedIds($this->createOneOfEach($em)));
+    }
+
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', unset: true)]
+    public function testPurgeTruncatesByDefaultOnPostgreSQL(): void
+    {
+        self::bootKernel();
+
+        $em = self::getContainer()->get('doctrine')->getManager();
+        if (!$em->getConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            self::markTestSkipped('Only PostgreSQL truncates by default');
+        }
+
+        $files = $this->tableFiles($em);
+
+        self::bootKernel();
+        $em = self::getContainer()->get('doctrine')->getManager();
+
+        $unchanged = array_intersect_assoc($files, $this->tableFiles($em));
+        self::assertSame([], $unchanged);
+    }
+
+    /**
+     * The same with TRUNCATE instead of DELETE: on MySQL/MariaDB the identities are then
      * reset by the database itself, the result must not differ.
      */
     #[Env('DB_CLEANUP_METHOD', 'purge')]
@@ -227,7 +284,7 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $em = self::getContainer()->get('doctrine')->getManager();
         $platform = $em->getConnection()->getDatabasePlatform();
         if (!$platform instanceof MySQLPlatform && !$platform instanceof MariaDBPlatform) {
-            self::markTestSkipped('Only MySQL/MariaDB can fall back to TRUNCATE');
+            self::markTestSkipped('Only MySQL/MariaDB reset the identities with the TRUNCATE');
         }
 
         $first = $this->generatedIds($this->createOneOfEach($em));
@@ -241,22 +298,75 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         self::assertSame($first, $second);
     }
 
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', 'delete')]
+    public function testPurgeWithDeleteEmptiesTablesReferencingEachOther(): void
+    {
+        self::bootKernel();
+
+        $em = self::getContainer()->get('doctrine')->getManager();
+        if ($em->getConnection()->getDatabasePlatform() instanceof SQLServerPlatform) {
+            self::markTestSkipped('The foreign key checks stay enabled on SQL Server, the purge would fail');
+        }
+
+        $first = new CircularEntityA();
+        $second = new CircularEntityB();
+        $first->counterpart = $second;
+        $second->counterpart = $first;
+        $em->persist($first);
+        $em->persist($second);
+        $em->flush();
+
+        self::bootKernel();
+        $em = self::getContainer()->get('doctrine')->getManager();
+
+        self::assertSame(0, $em->getRepository(CircularEntityA::class)->count());
+        self::assertSame(0, $em->getRepository(CircularEntityB::class)->count());
+    }
+
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', 'delete')]
+    public function testPurgeWithDeleteEmptiesSelfReferencingTable(): void
+    {
+        self::bootKernel();
+
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $first = new SelfReferencingEntity();
+        $second = new SelfReferencingEntity();
+        $first->parent = $second;
+        $second->parent = $first;
+        $em->persist($first);
+        $em->persist($second);
+        $em->flush();
+
+        self::bootKernel();
+        $em = self::getContainer()->get('doctrine')->getManager();
+
+        self::assertSame(0, $em->getRepository(SelfReferencingEntity::class)->count());
+    }
+
     /**
      * The foreign key checks are disabled for the purge, they have to be enabled again afterward,
      * else the test itself would run without them.
      */
     #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', 'delete')]
     public function testPurgeRestoresForeignKeyChecks(): void
     {
         self::bootKernel();
 
         $connection = self::getContainer()->get('doctrine')->getManager()->getConnection();
-        $platform = $connection->getDatabasePlatform();
-        if (!$platform instanceof MySQLPlatform && !$platform instanceof MariaDBPlatform) {
-            self::markTestSkipped('Only MySQL/MariaDB disable the foreign key checks');
+        if ($connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('SQLite does not check foreign keys by default');
         }
 
-        self::assertSame(1, (int) $connection->fetchOne('SELECT @@FOREIGN_KEY_CHECKS'));
+        // no record exists after the purge
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+        $connection->insert('Child', [
+            'jsonColumn'    => '[]',
+            'varcharColumn' => '',
+            'testEntity_id' => 1,
+        ]);
     }
 
     #[Env('DB_CLEANUP_METHOD', 'purge')]
@@ -296,6 +406,8 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         return [
             AssignedIdEntity::class,
             Child::class,
+            CircularEntityA::class,
+            CircularEntityB::class,
             CompositeKeyEntity::class,
             JoinedChildA::class,
             JoinedChildB::class,
@@ -336,6 +448,8 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $records = [
             'assignedId'        => $assigned,
             'child'             => $child,
+            'circularA'         => new CircularEntityA(),
+            'circularB'         => new CircularEntityB(),
             'compositeKey'      => $composite,
             'joinedChildA'      => new JoinedChildA(),
             'joinedChildB'      => new JoinedChildB(),
@@ -355,6 +469,24 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $em->flush();
 
         return $records;
+    }
+
+    /**
+     * @return array<string, int> file node numbers of the mapped tables on PostgreSQL
+     */
+    private function tableFiles(EntityManagerInterface $em): array
+    {
+        $connection = $em->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $quoteStrategy = $em->getConfiguration()->getQuoteStrategy();
+
+        $files = [];
+        foreach ($this->countableClasses() as $class) {
+            $table = $quoteStrategy->getTableName($em->getClassMetadata($class), $platform);
+            $files[$table] = $connection->fetchOne('SELECT pg_relation_filenode(?::regclass)', [$table]);
+        }
+
+        return $files;
     }
 
     /**

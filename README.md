@@ -464,9 +464,20 @@ _dropSchema_ and _dropDatabase_, for more details see the docblock of the `Refre
 Suggested method is _purge_ for all database platforms, see benchmark below. Results may vary
 depending on your DB schema and/or server setup, so check if different settings work better for you.
 
-On MySQL/MariaDB you can switch the _purge_ method, by setting the ENV `DB_PURGE_MODE` to _delete_
-(the default) or _truncate_. For details see the trait class. This setting has no effect on the
-other platforms.
+On MySQL/MariaDB and PostgreSQL you can switch how _purge_ empties the tables, by setting the ENV
+`DB_PURGE_MODE` to _delete_ (the default on MySQL/MariaDB) or _truncate_ (the default on
+PostgreSQL). This setting has no effect on the other platforms. For details see the trait class.
+
+Consider _delete_ on PostgreSQL when you have many tests: each `TRUNCATE` creates new files for the
+table and all its indexes, and PostgreSQL removes the old ones only at the next checkpoint. A large
+test suite leaves many thousands of files, which slow down that checkpoint and, after an unclean
+shutdown, the crash recovery. _delete_ creates no new files.
+
+To disable the foreign key checks for the purge, _delete_ sets `session_replication_role` on
+PostgreSQL. This requires a superuser, like the default user of the official Docker image, or, since
+PostgreSQL 15, `GRANT SET ON PARAMETER session_replication_role TO <user>`. Otherwise the purge fails
+with "permission denied to set parameter". The setting also disables triggers and `ON DELETE` actions
+during the purge, so rows in tables that are not mapped in Doctrine are kept, as on MySQL/MariaDB.
 
 #### Benchmark
 
@@ -492,8 +503,8 @@ median milliseconds per `bootKernel()` (200 iterations), on a GitHub-hosted Ubun
 The bold cell of each row is the fastest method on tmpfs, which is the setup worth having.  
 dnf: did not finish in the benchmark's limit of 600s per run.
 
-`DB_PURGE_MODE` only has an effect on MySQL and MariaDB. On the other three platforms both purge
-modes run the same code.
+`DB_PURGE_MODE` has no effect on SQLite and SQL Server, both purge modes run the same code there.
+The _purge_ numbers for PostgreSQL were measured with _truncate_, there are none for _delete_ yet.
 
 * DB_CLEANUP_METHOD=purge is usually the cheapest method everywhere, the DB_PURGE_MODE then varies
 * Putting the database on tmpfs is worth far more than the choice of cleanup method.
@@ -1024,3 +1035,11 @@ specification of `method_argument_space` and `array_indentation` (or rulesets co
   dropped, DBAL 5 maps jsonb columns to the jsonb type itself
 * `testOperation()`: a parameter for finding the user by another field than `email`, e.g.
   `user: ['username' => 'alice']`, with `email` deprecated
+* finish `DB_PURGE_MODE=delete` for PostgreSQL in the `RefreshDatabaseTrait`. Code, tests, README and
+  CHANGELOG are changed but not committed, PHPUnit is green on all five platforms locally:
+  * review the change
+  * push and check the CI, the lowest dependencies and the other PHP versions were not tested locally
+  * run the _Refresh Benchmark_ workflow for all platforms and replace the whole table with its result,
+    numbers from different runs or machines are not comparable. Then remove the note about _delete_
+  * release it as a minor version, and mention that projects that already set `DB_PURGE_MODE=delete`
+    on PostgreSQL, where it was ignored, now get it

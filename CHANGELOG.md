@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+* `RefreshDatabaseTrait` supports `DB_PURGE_MODE=delete` on PostgreSQL, to avoid the new files that
+  each `TRUNCATE` creates for a table and its indexes. The default there is still `truncate`. When
+  you already set `DB_PURGE_MODE=delete` on PostgreSQL, where it was ignored until now, the database
+  user must be a superuser or be allowed to set `session_replication_role`, see README.md for details
+
 ## [4.2.0] - 2026-12-21
 
 ### Changed
