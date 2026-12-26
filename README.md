@@ -492,22 +492,24 @@ median milliseconds per `bootKernel()` (200 iterations), on a GitHub-hosted Ubun
 <tr><th align="right">delete</th><th align="right">truncate</th><th align="right">delete</th><th align="right">truncate</th></tr>
 </thead>
 <tbody>
-<tr><td>SQLite</td><td align="center" colspan="2"><strong>7.4</strong></td><td align="right">19.7</td><td align="right">12.0</td><td align="center" colspan="2">53.3</td><td align="right">153.9</td><td align="right">64.9</td></tr>
-<tr><td>MariaDB 12</td><td align="right"><strong>12.1</strong></td><td align="right">13.1</td><td align="right">37.5</td><td align="right">25.9</td><td align="right">107.4</td><td align="right">54.8</td><td align="right">412.2</td><td align="right">376.5</td></tr>
-<tr><td>MySQL 9</td><td align="right"><strong>23.4</strong></td><td align="right">25.1</td><td align="right">77.3</td><td align="right">61.9</td><td align="right">121.0</td><td align="right">309.4</td><td align="right">753.2</td><td align="right">521.6</td></tr>
-<tr><td>PostgreSQL 18</td><td align="center" colspan="2"><strong>23.4</strong></td><td align="right">68.3</td><td align="right">78.5</td><td align="center" colspan="2">35.5</td><td align="right">162.9</td><td align="right">186.1</td></tr>
-<tr><td>SQL Server 2022</td><td align="center" colspan="2"><strong>16.1</strong></td><td align="right">120.2</td><td align="right">dnf *</td><td align="center" colspan="2">40.0</td><td align="right">312.2</td><td align="right">dnf *</td></tr>
+<tr><td>SQLite</td><td align="center" colspan="2"><strong>3.7</strong></td><td align="right">11.0</td><td align="right">7.3</td><td align="center" colspan="2">17.0</td><td align="right">35.1</td><td align="right">25.2</td></tr>
+<tr><td>MariaDB 13</td><td align="right"><strong>7.8</strong></td><td align="right">9.4</td><td align="right">28.6</td><td align="right">20.7</td><td align="right">24.4</td><td align="right">20.7</td><td align="right">92.3</td><td align="right">69.3</td></tr>
+<tr><td>MySQL 9</td><td align="right"><strong>18.5</strong></td><td align="right">20.2</td><td align="right">69.4</td><td align="right">56.0</td><td align="right">29.0</td><td align="right">71.4</td><td align="right">162.5</td><td align="right">131.2</td></tr>
+<tr><td>PostgreSQL 19</td><td align="right"><strong>13.2</strong></td><td align="right">17.4</td><td align="right">52.5</td><td align="right">64.0</td><td align="right">15.2</td><td align="right">23.6</td><td align="right">63.9</td><td align="right">86.7</td></tr>
+<tr><td>SQL Server 2022</td><td align="center" colspan="2"><strong>10.3</strong></td><td align="right">112.5</td><td align="right">dnf *</td><td align="center" colspan="2">12.1</td><td align="right">126.9</td><td align="right">dnf *</td></tr>
 </tbody>
 </table>
 
 The bold cell of each row is the fastest method on tmpfs, which is the setup worth having.  
 dnf: did not finish in the benchmark's limit of 600s per run.
 
-`DB_PURGE_MODE` has no effect on SQLite and SQL Server, both purge modes run the same code there.
-The _purge_ numbers for PostgreSQL were measured with _truncate_, there are none for _delete_ yet.
+`DB_PURGE_MODE` has no effect on SQLite and SQL Server, both purge modes run the same code there. Their
+_purge_ numbers are the mean of both runs.
 
 * DB_CLEANUP_METHOD=purge is usually the cheapest method everywhere, the DB_PURGE_MODE then varies
-* Putting the database on tmpfs is worth far more than the choice of cleanup method.
+* Putting the database on tmpfs makes _purge_ two to five times as fast for SQLite and MariaDB and 1.6
+  times as fast for MySQL with _delete_, but saves less than 20% for PostgreSQL with _delete_ and for
+  SQL Server.
 * Using further optimizations like `--innodb-doublewrite=OFF --innodb-flush-log-at-trx-commit=2
   --skip-log-bin` for MySQL/MariaDB, `-c fsync=off -c synchronous_commit=off -c
   full_page_writes=off` for PostgreSQL or `ALTER DATABASE model SET DELAYED_DURABILITY = FORCED` for
@@ -515,8 +517,8 @@ The _purge_ numbers for PostgreSQL were measured with _truncate_, there are none
 
 #### Running the databases on tmpfs
 
-Test databases are throwaway by definition, so there is no reason to write them to disk. This is the
-single largest speedup available and costs nothing but a few lines.
+Test databases are throwaway by definition, so there is no reason to write them to disk. This
+costs nothing but a few lines.
 
 With docker compose:
 
@@ -1036,10 +1038,8 @@ specification of `method_argument_space` and `array_indentation` (or rulesets co
 * `testOperation()`: a parameter for finding the user by another field than `email`, e.g.
   `user: ['username' => 'alice']`, with `email` deprecated
 * finish `DB_PURGE_MODE=delete` for PostgreSQL in the `RefreshDatabaseTrait`. Code, tests, README and
-  CHANGELOG are changed but not committed, PHPUnit is green on all five platforms locally:
+  CHANGELOG are on the branch `feature/postgres-purge-delete`, with the benchmark from the CI:
   * review the change
-  * push and check the CI, the lowest dependencies and the other PHP versions were not tested locally
-  * run the _Refresh Benchmark_ workflow for all platforms and replace the whole table with its result,
-    numbers from different runs or machines are not comparable. Then remove the note about _delete_
-  * release it as a minor version, and mention that projects that already set `DB_PURGE_MODE=delete`
-    on PostgreSQL, where it was ignored, now get it
+  * run the CI for the branch, the lowest dependencies and the other PHP versions are not tested yet
+  * decide whether _delete_ should be the default on PostgreSQL, it is faster but needs the privilege
+  * merge it and release it as a minor version
