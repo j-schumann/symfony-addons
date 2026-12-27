@@ -86,7 +86,7 @@ jobs:
           MYSQL_PASSWORD: dbtest
           MYSQL_ROOT_PASSWORD: root
           MYSQL_USER: dbtest
-        image: mysql:lts@sha256:835e0f9229bca4b11f1b64ed1a199c94f6b9f2612d4658db6fc184ec9ac381ce
+        image: mysql:lts@sha256:099b0e1f9fd1b5784a55f36721c5d27ffd25e1f08112e44a66b28470d25142a8
         options: >-
           --tmpfs /var/lib/mysql:rw,size=1g
           --health-cmd="mysqladmin ping"
@@ -142,7 +142,7 @@ jobs:
           POSTGRES_DB: dbtest
           POSTGRES_PASSWORD: dbtest
           POSTGRES_USER: dbtest
-        image: postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+        image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
         options: >-
           --tmpfs /var/lib/postgresql/19/docker:rw,size=1g
           --health-cmd pg_isready
