@@ -10,8 +10,6 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * @see ORM\ClassMetadataFactory::inheritIdGeneratorMapping()
  */
-#[ORM\Entity]
-#[ORM\InheritanceType('JOINED')]
 #[ORM\DiscriminatorColumn(
     name: 'discr',
     type: 'string',
@@ -22,6 +20,8 @@ use Doctrine\ORM\Mapping as ORM;
     'childA' => JoinedChildA::class,
     'childB' => JoinedChildB::class,
 ])]
+#[ORM\Entity]
+#[ORM\InheritanceType('JOINED')]
 class JoinedRoot
 {
     #[ORM\Column]

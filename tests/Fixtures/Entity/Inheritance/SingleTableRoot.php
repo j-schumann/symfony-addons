@@ -8,8 +8,6 @@ use Doctrine\ORM\Mapping as ORM;
  * With SINGLE_TABLE inheritance all children share the table of the root, so only the root owns the
  * auto-increment column.
  */
-#[ORM\Entity]
-#[ORM\InheritanceType('SINGLE_TABLE')]
 #[ORM\DiscriminatorColumn(
     name: 'discr',
     type: 'string',
@@ -20,6 +18,8 @@ use Doctrine\ORM\Mapping as ORM;
     'childA' => SingleTableChildA::class,
     'childB' => SingleTableChildB::class,
 ])]
+#[ORM\Entity]
+#[ORM\InheritanceType('SINGLE_TABLE')]
 class SingleTableRoot
 {
     #[ORM\Column]

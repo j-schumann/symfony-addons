@@ -509,7 +509,8 @@ runs.
 * Using further optimizations like `--innodb-doublewrite=OFF --innodb-flush-log-at-trx-commit=2
   --skip-log-bin` for MySQL/MariaDB, `-c fsync=off -c synchronous_commit=off -c
   full_page_writes=off` for PostgreSQL or `ALTER DATABASE model SET DELAYED_DURABILITY = FORCED` for
-  SQL Server produces no better results or performs even worse, so check before using them.
+  SQL Server produces no better results or performs even worse, so check before using them. The
+  exception is `-c fsync=off` for PostgreSQL on disk, all cleanup methods are 14 to 25% faster.
 
 #### Running the databases on tmpfs
 
