@@ -24,8 +24,8 @@ use Doctrine\ORM\Mapping as ORM;
 ])]
 class JoinedRoot
 {
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[ORM\GeneratedValue]
+    #[ORM\Id]
     public ?int $id = null;
 }

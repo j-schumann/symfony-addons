@@ -32,9 +32,17 @@ use Symfony\Component\HttpKernel\KernelInterface;
  * in phpunit.xml.dist).
  *
  * "purge" will update the DB schema once and afterward only purges all tables and resets the
- * identities. On SQLServer the tables are always emptied with DELETE, as TRUNCATE does not work there
- * with foreign keys; on MySQL/MariaDB DELETE is only the default and DB_PURGE_MODE switches back to
- * TRUNCATE.
+ * identities. The ENV DB_PURGE_MODE ("delete" or "truncate") selects how the tables are emptied on
+ * MySQL/MariaDB, where DELETE is the default, and on PostgreSQL, where TRUNCATE is the default. It
+ * has no effect on SQLite and SQLServer, which always use DELETE: SQLite has no TRUNCATE, on
+ * SQLServer it does not work with foreign keys.
+ *
+ * DELETE on PostgreSQL sets session_replication_role for the purge, to disable the foreign key
+ * checks. This requires a superuser, like the default user of the official Docker image, or, since
+ * PostgreSQL 15, "GRANT SET ON PARAMETER session_replication_role TO <user>". Without it the purge
+ * fails with "permission denied to set parameter". Replica mode also skips ordinary triggers, rules
+ * and ON DELETE actions, so rows in tables that are not mapped in Doctrine are kept, as on
+ * MySQL/MariaDB. Triggers and rules set to ENABLE ALWAYS or ENABLE REPLICA still fire.
  *
  * "dropSchema" will drop all tables (and indices) and recreate them before each test, use this when
  * a test requires a genuinely fresh schema.
@@ -128,59 +136,78 @@ trait RefreshDatabaseTrait
                 $connection = $executor->getObjectManager()->getConnection();
                 $platform = $connection->getDatabasePlatform();
                 $isMysql = $platform instanceof AbstractMySQLPlatform;
-                $purgeMode = $_ENV['DB_PURGE_MODE'] ?? 'delete';
-                if (!\is_string($purgeMode) || !\in_array($purgeMode, self::PURGE_MODES, true)) {
-                    $given = \is_string($purgeMode) ? $purgeMode : get_debug_type($purgeMode);
-                    $allowed = implode(', ', self::PURGE_MODES);
-                    throw new \InvalidArgumentException("Unknown DB_PURGE_MODE '$given', allowed values are: $allowed");
-                }
-
-                // In MySQL/MariaDB we need to disable foreign key checks, as the automatic table
-                // ordering does not help us when we have self-referencing tables.
-                if ($isMysql) {
-                    $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
-                }
+                $isPostgres = $platform instanceof PostgreSQLPlatform;
+                $purgeMode = static::getPurgeMode($platform);
 
                 // SQLServer has no choice: TRUNCATE does not work with foreign keys there, and
                 // "EXEC sp_MSforeachtable 'ALTER TABLE ? NOCHECK CONSTRAINT ALL'" does not help
                 // either. On MySQL/MariaDB it is a preference: TRUNCATE is a DDL operation, InnoDB
                 // drops and recreates the tablespace file for each table and each test, which is
                 // usually more expensive than emptying the tables with DELETE, so DELETE is the
-                // default and DB_PURGE_MODE=truncate opts out of it. Either way, DELETE keeps the
-                // auto-increment counters, so they have to be reset afterward.
+                // default and DB_PURGE_MODE=truncate opts out of it. PostgreSQL creates new files
+                // for each truncated table and its indexes, and the ORMPurger's TRUNCATE ...
+                // CASCADE per table truncates the referencing tables again each time. The old files
+                // are only removed at the next checkpoint, so a large test suite piles up millions
+                // of them. DELETE creates none, but needs the privilege to disable the foreign key
+                // checks, so it has to be enabled with DB_PURGE_MODE=delete. DELETE always keeps
+                // the identity counters, so they have to be reset afterward.
                 $purgeWithDelete = $platform instanceof SQLServerPlatform
-                    || ($isMysql && 'truncate' !== $purgeMode);
+                    || ('delete' === $purgeMode && ($isMysql || $isPostgres));
                 if ($purgeWithDelete) {
                     $purger = $executor->getPurger();
                     \assert($purger instanceof ORMPurger);
                     $purger->setPurgeMode(ORMPurger::PURGE_MODE_DELETE);
                 }
 
-                // Purge even when no fixtures are defined, e.g., for tests that require an empty
-                // database, like import tests. Purge separately from inserting the fixtures, as
-                // execute() would wrap the TRUNCATE in a transaction which MySQL auto-commits when
-                // DDL queries are executed, which throws an exception in the
-                // entityManager ("There is no active transaction",
-                // @see https://github.com/doctrine/migrations/issues/1104) because it does not
-                // check if a transaction is still open before calling commit().
-                $executor->purge();
+                // Disable the foreign key checks, as the automatic table ordering does not help
+                // with tables that reference each other, and on MySQL/MariaDB, which check row by
+                // row, not even with a table that references itself. PostgreSQL implements them as
+                // triggers, which do not fire for a replica; TRUNCATE ... CASCADE does not need
+                // this. Row-level security filters a DELETE but not a TRUNCATE, so it is turned
+                // off to make the DELETE fail instead of silently keeping rows.
+                [$disableChecks, $enableChecks] = match (true) {
+                    $isMysql                        => [
+                        ['SET FOREIGN_KEY_CHECKS = 0'],
+                        ['SET FOREIGN_KEY_CHECKS = 1'],
+                    ],
+                    $isPostgres && $purgeWithDelete => [
+                        ['SET session_replication_role = replica', 'SET row_security = off'],
+                        ['SET session_replication_role = DEFAULT', 'SET row_security = DEFAULT'],
+                    ],
+                    default                         => [[], []],
+                };
+                try {
+                    foreach ($disableChecks as $statement) {
+                        $connection->executeStatement($statement);
+                    }
 
-                // A TRUNCATE on MySQL/MariaDB is the only purge that resets the identity generators
-                // for us. PostgreSQL keeps its sequences unless the TRUNCATE says RESTART IDENTITY,
-                // SQLite empties the tables with DELETE whatever the purge mode says, and where we
-                // purged with DELETE there was no TRUNCATE to reset anything. So everywhere else we
-                // do it ourselves, as tests may rely on the generated IDs (e.g. when asserting on
-                // IRIs like /items/1).
-                $purgeResetIdentities = $isMysql && !$purgeWithDelete;
-                if (!$purgeResetIdentities) {
-                    static::resetIdentities($entityManager, $platform);
-                }
+                    // Purge even when no fixtures are defined, e.g., for tests that require an
+                    // empty database, like import tests. Purge separately from inserting the
+                    // fixtures, as execute() would wrap the TRUNCATE in a transaction which MySQL
+                    // auto-commits when DDL queries are executed, which throws an exception in the
+                    // entityManager ("There is no active transaction",
+                    // @see https://github.com/doctrine/migrations/issues/1104) because it does not
+                    // check if a transaction is still open before calling commit().
+                    $executor->purge();
 
-                // Restore the default: the checks were only disabled for the purge, the fixtures
-                // and the test itself should run with the same settings as the application, e.g.
-                // for tests that assert that a foreign key violation occurs.
-                if ($isMysql) {
-                    $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+                    // A TRUNCATE on MySQL/MariaDB is the only purge that resets the identity
+                    // generators for us. PostgreSQL keeps its sequences unless the TRUNCATE says
+                    // RESTART IDENTITY, SQLite empties the tables with DELETE whatever the purge
+                    // mode says, and where we purged with DELETE there was no TRUNCATE to reset
+                    // anything. So everywhere else we do it ourselves, as tests may rely on the
+                    // generated IDs (e.g. when asserting on IRIs like /items/1).
+                    $purgeResetIdentities = $isMysql && !$purgeWithDelete;
+                    if (!$purgeResetIdentities) {
+                        static::resetIdentities($entityManager, $platform);
+                    }
+                } finally {
+                    // Restore the default: the checks were only disabled for the purge, the
+                    // fixtures and the test itself should run with the same settings as the
+                    // application, e.g. for tests that assert that a foreign key violation occurs.
+                    // Also after a failed purge, as a persistent connection keeps the session.
+                    foreach ($enableChecks as $statement) {
+                        $connection->executeStatement($statement);
+                    }
                 }
 
                 break;
@@ -192,6 +219,22 @@ trait RefreshDatabaseTrait
         }
 
         return $kernel;
+    }
+
+    /**
+     * @return string the ENV DB_PURGE_MODE, or the default for the platform
+     */
+    protected static function getPurgeMode(AbstractPlatform $platform): string
+    {
+        $default = $platform instanceof AbstractMySQLPlatform ? 'delete' : 'truncate';
+        $purgeMode = $_ENV['DB_PURGE_MODE'] ?? $default;
+        if (!\is_string($purgeMode) || !\in_array($purgeMode, self::PURGE_MODES, true)) {
+            $given = \is_string($purgeMode) ? $purgeMode : get_debug_type($purgeMode);
+            $allowed = implode(', ', self::PURGE_MODES);
+            throw new \InvalidArgumentException("Unknown DB_PURGE_MODE '$given', allowed values are: $allowed");
+        }
+
+        return $purgeMode;
     }
 
     protected static function ensureKernelTestCase(): void

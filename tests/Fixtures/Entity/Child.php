@@ -8,9 +8,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 class Child
 {
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[ORM\GeneratedValue]
+    #[ORM\Id]
     public ?int $id = null;
 
     /**
@@ -22,7 +22,7 @@ class Child
     #[ORM\Column]
     public string $varcharColumn = '';
 
-    #[ORM\ManyToOne(inversedBy: 'children')]
     #[ORM\JoinColumn(onDelete: 'CASCADE')]
+    #[ORM\ManyToOne(inversedBy: 'children')]
     public ?TestEntity $testEntity = null;
 }

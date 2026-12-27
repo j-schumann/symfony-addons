@@ -31,8 +31,8 @@ PLATFORMS="${BENCH_PLATFORMS:-sqlite mariadb mysql postgres sqlsrv}"
 # cell instead of the run, so one slow combination only costs its own column.
 MAX_CELL_SECONDS="${BENCH_MAX_CELL_SECONDS:-600}"
 
-# The cleanup methods, as "<label>|<DB_CLEANUP_METHOD>|<DB_PURGE_MODE>". The purge mode only has an
-# effect on MySQL/MariaDB, on the other platforms both purge columns measure the same thing.
+# The cleanup methods, as "<label>|<DB_CLEANUP_METHOD>|<DB_PURGE_MODE>". The purge mode has no
+# effect on SQLite and SQL Server, both purge columns measure the same thing there.
 METHODS=(
     "purge (delete)|purge|delete"
     "purge (truncate)|purge|truncate"

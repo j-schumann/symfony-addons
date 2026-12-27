@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-27
+
+### Changed
+* `RefreshDatabaseTrait`: PostgreSQL honors `DB_PURGE_MODE=delete` instead of ignoring it, which
+  requires a superuser or the privilege to set `session_replication_role`. The default stays
+  `truncate`
+
 ## [4.2.0] - 2026-12-21
 
 ### Changed

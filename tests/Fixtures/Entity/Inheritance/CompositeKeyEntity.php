@@ -10,11 +10,11 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 class CompositeKeyEntity
 {
-    #[ORM\Id]
     #[ORM\Column(length: 32)]
+    #[ORM\Id]
     public string $keyPartOne = '';
 
-    #[ORM\Id]
     #[ORM\Column(length: 32)]
+    #[ORM\Id]
     public string $keyPartTwo = '';
 }

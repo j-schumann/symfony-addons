@@ -12,8 +12,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 class AssignedIdEntity
 {
-    #[ORM\Id]
     #[ORM\Column(type: Types::GUID)]
+    #[ORM\Id]
     public string $id = '';
 
     #[ORM\Embedded(class: TestEmbeddable::class)]

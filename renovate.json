@@ -3,10 +3,34 @@
   "extends": ["config:best-practices"],
   "timezone": "Europe/Berlin",
   "schedule": ["* 0-5 * * 1"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The PGDATA of the postgres image contains its major version, the tmpfs mount has to follow it",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": ["/var/lib/postgresql/(?<currentValue>\\d+)/docker:rw"],
+      "depNameTemplate": "postgres",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "groupName": "non-major dependencies",
       "matchUpdateTypes": ["digest", "minor", "patch", "pin", "pinDigest"]
+    },
+    {
+      "description": "Update the postgres image and its tmpfs mount in one PR",
+      "groupName": "postgres major",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"]
+    },
+    {
+      "description": "The tmpfs mount only follows the major version of the image",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["digest", "minor", "patch", "pin", "pinDigest"],
+      "enabled": false
     }
   ]
 }

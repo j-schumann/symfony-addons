@@ -39,6 +39,8 @@ final class RefreshDatabaseBenchmarkTest extends KernelTestCase
      */
     private static array $timings = [];
 
+    private static ?string $purgeMode = null;
+
     public static function setUpBeforeClass(): void
     {
         // measures the cleanup alone, the test persists its own records
@@ -62,6 +64,7 @@ final class RefreshDatabaseBenchmarkTest extends KernelTestCase
         self::$timings[] = (microtime(true) - $start) * 1000;
 
         $em = self::getContainer()->get('doctrine')->getManager();
+        self::$purgeMode ??= self::getPurgeMode($em->getConnection()->getDatabasePlatform());
 
         // leave rows behind for the next refresh to clean up
         $testEntity = new TestEntity();
@@ -85,6 +88,8 @@ final class RefreshDatabaseBenchmarkTest extends KernelTestCase
     {
         $timings = self::$timings;
         self::$timings = [];
+        $purgeMode = self::$purgeMode;
+        self::$purgeMode = null;
 
         if ([] === $timings) {
             return;
@@ -98,7 +103,7 @@ final class RefreshDatabaseBenchmarkTest extends KernelTestCase
         $result = [
             'platform'      => $_ENV['BENCH_PLATFORM'] ?? 'unknown',
             'cleanupMethod' => $_ENV['DB_CLEANUP_METHOD'] ?? 'purge',
-            'purgeMode'     => $_ENV['DB_PURGE_MODE'] ?? 'delete',
+            'purgeMode'     => $purgeMode,
             'boots'         => \count($timings),
             'firstBootMs'   => round($timings[0], 1),
             'meanMs'        => round(array_sum($steadyState) / $count, 1),
