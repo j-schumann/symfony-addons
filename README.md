@@ -464,20 +464,16 @@ _dropSchema_ and _dropDatabase_, for more details see the docblock of the `Refre
 Suggested method is _purge_ for all database platforms, see benchmark below. Results may vary
 depending on your DB schema and/or server setup, so check if different settings work better for you.
 
-On MySQL/MariaDB and PostgreSQL you can switch how _purge_ empties the tables, by setting the ENV
-`DB_PURGE_MODE` to _delete_ (the default on MySQL/MariaDB) or _truncate_ (the default on
-PostgreSQL). This setting has no effect on the other platforms. For details see the trait class.
+On MySQL/MariaDB and PostgreSQL the ENV `DB_PURGE_MODE` selects how _purge_ empties the tables:
+_delete_ (the default on MySQL/MariaDB) or _truncate_ (the default on PostgreSQL).
 
-Consider _delete_ on PostgreSQL when you have many tests: each `TRUNCATE` creates new files for the
-table and all its indexes, and PostgreSQL removes the old ones only at the next checkpoint. A large
-test suite leaves many thousands of files, which slow down that checkpoint and, after an unclean
-shutdown, the crash recovery. _delete_ creates no new files.
+Prefer _delete_ on PostgreSQL: each `TRUNCATE` creates new table files, which pile up until the next
+checkpoint.
 
-To disable the foreign key checks for the purge, _delete_ sets `session_replication_role` on
-PostgreSQL. This requires a superuser, like the default user of the official Docker image, or, since
-PostgreSQL 15, `GRANT SET ON PARAMETER session_replication_role TO <user>`. Otherwise the purge fails
-with "permission denied to set parameter". The setting also disables triggers and `ON DELETE` actions
-during the purge, so rows in tables that are not mapped in Doctrine are kept, as on MySQL/MariaDB.
+On PostgreSQL, _delete_ sets `session_replication_role = replica` to disable the foreign key checks.
+This requires a superuser, like the default user of the official Docker image, or
+`GRANT SET ON PARAMETER session_replication_role TO <user>` (PostgreSQL 15+). It also disables
+triggers and `ON DELETE` actions, so rows in tables not mapped in Doctrine are kept.
 
 #### Benchmark
 
@@ -503,13 +499,11 @@ median milliseconds per `bootKernel()` (200 iterations), on a GitHub-hosted Ubun
 The bold cell of each row is the fastest method on tmpfs, which is the setup worth having.  
 dnf: did not finish in the benchmark's limit of 600s per run.
 
-`DB_PURGE_MODE` has no effect on SQLite and SQL Server, both purge modes run the same code there. Their
-_purge_ numbers are the mean of both runs.
+On SQLite and SQL Server both purge modes run the same code, their _purge_ cell is the mean of both
+runs.
 
 * DB_CLEANUP_METHOD=purge is usually the cheapest method everywhere, the DB_PURGE_MODE then varies
-* Putting the database on tmpfs makes _purge_ two to five times as fast for SQLite and MariaDB and 1.6
-  times as fast for MySQL with _delete_, but saves less than 20% for PostgreSQL with _delete_ and for
-  SQL Server.
+* tmpfs makes the fastest _purge_ 1.2 (PostgreSQL, SQL Server) to 4.6 (SQLite) times as fast
 * Using further optimizations like `--innodb-doublewrite=OFF --innodb-flush-log-at-trx-commit=2
   --skip-log-bin` for MySQL/MariaDB, `-c fsync=off -c synchronous_commit=off -c
   full_page_writes=off` for PostgreSQL or `ALTER DATABASE model SET DELAYED_DURABILITY = FORCED` for
@@ -517,8 +511,7 @@ _purge_ numbers are the mean of both runs.
 
 #### Running the databases on tmpfs
 
-Test databases are throwaway by definition, so there is no reason to write them to disk. This
-costs nothing but a few lines.
+Test databases are throwaway by definition, so there is no reason to write them to disk.
 
 With docker compose:
 
@@ -1037,9 +1030,3 @@ specification of `method_argument_space` and `array_indentation` (or rulesets co
   dropped, DBAL 5 maps jsonb columns to the jsonb type itself
 * `testOperation()`: a parameter for finding the user by another field than `email`, e.g.
   `user: ['username' => 'alice']`, with `email` deprecated
-* finish `DB_PURGE_MODE=delete` for PostgreSQL in the `RefreshDatabaseTrait`. Code, tests, README and
-  CHANGELOG are on the branch `feature/postgres-purge-delete`, with the benchmark from the CI:
-  * review the change
-  * run the CI for the branch, the lowest dependencies and the other PHP versions are not tested yet
-  * decide whether _delete_ should be the default on PostgreSQL, it is faster but needs the privilege
-  * merge it and release it as a minor version
