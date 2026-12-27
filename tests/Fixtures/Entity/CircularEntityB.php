@@ -1,15 +1,15 @@
 <?php
 
-namespace Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance;
+namespace Vrok\SymfonyAddons\Tests\Fixtures\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 class CircularEntityB
 {
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[ORM\GeneratedValue]
+    #[ORM\Id]
     public ?int $id = null;
 
     #[ORM\ManyToOne]

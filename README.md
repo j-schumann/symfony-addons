@@ -472,8 +472,10 @@ checkpoint.
 
 On PostgreSQL, _delete_ sets `session_replication_role = replica` to disable the foreign key checks.
 This requires a superuser, like the default user of the official Docker image, or
-`GRANT SET ON PARAMETER session_replication_role TO <user>` (PostgreSQL 15+). It also disables
-triggers and `ON DELETE` actions, so rows in tables not mapped in Doctrine are kept.
+`GRANT SET ON PARAMETER session_replication_role TO <user>` (PostgreSQL 15+). Replica mode also
+skips ordinary triggers, rules and `ON DELETE` actions, so rows in tables not mapped in Doctrine are
+kept. Triggers and rules set to `ENABLE ALWAYS` or `ENABLE REPLICA` still fire. Row-level security
+makes the purge fail instead of keeping rows.
 
 #### Benchmark
 

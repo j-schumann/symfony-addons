@@ -109,9 +109,9 @@ use Vrok\SymfonyAddons\Filter\SimpleSearchFilter;
 #[ORM\Entity]
 class TestEntity
 {
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[ORM\GeneratedValue]
+    #[ORM\Id]
     public ?int $id = null;
 
     /**

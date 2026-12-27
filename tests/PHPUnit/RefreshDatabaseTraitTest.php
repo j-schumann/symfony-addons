@@ -15,9 +15,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Vrok\SymfonyAddons\PHPUnit\RefreshDatabaseTrait;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Child;
+use Vrok\SymfonyAddons\Tests\Fixtures\Entity\CircularEntityA;
+use Vrok\SymfonyAddons\Tests\Fixtures\Entity\CircularEntityB;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\AssignedIdEntity;
-use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CircularEntityA;
-use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CircularEntityB;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\CompositeKeyEntity;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\JoinedChildA;
 use Vrok\SymfonyAddons\Tests\Fixtures\Entity\Inheritance\JoinedChildB;
@@ -228,7 +228,7 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
      */
     #[Env('DB_CLEANUP_METHOD', 'purge')]
     #[Env('DB_PURGE_MODE', 'delete')]
-    public function testPurgeWithDeleteKeepsTableFilesOnPostgreSQL(): void
+    public function testPurgeWithDeleteKeepsTableFilesOnPostgres(): void
     {
         self::bootKernel();
 
@@ -253,7 +253,7 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
 
     #[Env('DB_CLEANUP_METHOD', 'purge')]
     #[Env('DB_PURGE_MODE', unset: true)]
-    public function testPurgeTruncatesByDefaultOnPostgreSQL(): void
+    public function testPurgeTruncatesByDefaultOnPostgres(): void
     {
         self::bootKernel();
 
@@ -271,9 +271,29 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         self::assertSame([], $unchanged);
     }
 
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', unset: true)]
+    public function testPurgeDeletesByDefaultOnMysqlAndMariadb(): void
+    {
+        self::bootKernel();
+
+        $connection = self::getContainer()->get('doctrine')->getManager()->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        if (!$platform instanceof MySQLPlatform && !$platform instanceof MariaDBPlatform) {
+            self::markTestSkipped('Only MySQL/MariaDB delete by default');
+        }
+
+        // the purge ran on this connection, its session counts the statements
+        $statements = $connection->fetchAllKeyValue(
+            "SHOW SESSION STATUS WHERE Variable_name IN ('Com_delete', 'Com_truncate')"
+        );
+        self::assertSame('0', $statements['Com_truncate']);
+        self::assertNotSame('0', $statements['Com_delete']);
+    }
+
     /**
-     * The same with TRUNCATE instead of DELETE: on MySQL/MariaDB the identities are then
-     * reset by the database itself, the result must not differ.
+     * testPurgeResetsIdentities() with TRUNCATE instead of DELETE: on MySQL/MariaDB the identities
+     * are then reset by the database itself, the result must not differ.
      */
     #[Env('DB_CLEANUP_METHOD', 'purge')]
     #[Env('DB_PURGE_MODE', 'truncate')]
@@ -306,7 +326,9 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
 
         $em = self::getContainer()->get('doctrine')->getManager();
         if ($em->getConnection()->getDatabasePlatform() instanceof SQLServerPlatform) {
-            self::markTestSkipped('The foreign key checks stay enabled on SQL Server, the purge would fail');
+            self::markTestSkipped(
+                'The foreign key checks stay enabled on SQL Server, the purge would fail'
+            );
         }
 
         $first = new CircularEntityA();
@@ -324,6 +346,10 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         self::assertSame(0, $em->getRepository(CircularEntityB::class)->count());
     }
 
+    /**
+     * Guards MySQL/MariaDB, which check the foreign keys row by row. PostgreSQL checks them at the
+     * end of the statement, there one DELETE empties the table anyway.
+     */
     #[Env('DB_CLEANUP_METHOD', 'purge')]
     #[Env('DB_PURGE_MODE', 'delete')]
     public function testPurgeWithDeleteEmptiesSelfReferencingTable(): void
@@ -364,9 +390,26 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $this->expectException(ForeignKeyConstraintViolationException::class);
         $connection->insert('Child', [
             'jsonColumn'    => '[]',
-            'varcharColumn' => '',
             'testEntity_id' => 1,
+            'varcharColumn' => '',
         ]);
+    }
+
+    /**
+     * The purge turns row-level security off, the test itself has to run with it again.
+     */
+    #[Env('DB_CLEANUP_METHOD', 'purge')]
+    #[Env('DB_PURGE_MODE', 'delete')]
+    public function testPurgeWithDeleteRestoresRowSecurityOnPostgres(): void
+    {
+        self::bootKernel();
+
+        $connection = self::getContainer()->get('doctrine')->getManager()->getConnection();
+        if (!$connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            self::markTestSkipped('Only PostgreSQL has row-level security');
+        }
+
+        self::assertSame('on', $connection->fetchOne('SHOW row_security'));
     }
 
     #[Env('DB_CLEANUP_METHOD', 'purge')]
@@ -440,8 +483,8 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $composite->keyPartOne = 'one';
         $composite->keyPartTwo = 'two';
 
-        // a record referencing itself can only be purged with the foreign key checks disabled, no
-        // table order helps here
+        // on MySQL/MariaDB a record referencing itself can only be purged with the foreign key
+        // checks disabled, no table order helps here
         $selfReferencing = new SelfReferencingEntity();
         $selfReferencing->parent = $selfReferencing;
 
@@ -483,7 +526,10 @@ final class RefreshDatabaseTraitTest extends KernelTestCase
         $files = [];
         foreach ($this->countableClasses() as $class) {
             $table = $quoteStrategy->getTableName($em->getClassMetadata($class), $platform);
-            $files[$table] = $connection->fetchOne('SELECT pg_relation_filenode(?::regclass)', [$table]);
+            $files[$table] = $connection->fetchOne(
+                'SELECT pg_relation_filenode(?::regclass)',
+                [$table]
+            );
         }
 
         return $files;
